@@ -26,7 +26,8 @@
           ...
         }:
         let
-          rust = pkgs.rust-bin.selectLatestNightlyWith (t: t.default);
+          # rust = pkgs.rust-bin.selectLatestNightlyWith (t: t.default);
+          rust = pkgs.rust-bin.stable.latest.default;
 
           # the correct rust-doc command is made, no need to modify this
           rust-doc = pkgs.writeShellApplication {
