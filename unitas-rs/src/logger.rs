@@ -4,19 +4,19 @@ use std::{
     io::{self, BufWriter, Write},
     sync::{Arc, Mutex},
     thread,
-    time::{Duration, SystemTime},
+    time::{Duration, Instant},
 };
 
 use colored::Colorize;
-use time::{OffsetDateTime, format_description};
 
 use crate::reverse_invoke;
 
-pub struct DiskLogger {
+pub struct Logger {
     output_file: Arc<Mutex<BufWriter<File>>>,
+    start_time: Instant,
 }
 
-impl DiskLogger {
+impl Logger {
     pub fn new() -> io::Result<Self> {
         reverse_invoke!();
 
@@ -32,22 +32,24 @@ impl DiskLogger {
 
         let output_file = output_file.join("unitas-rs.log");
         let output_file = Arc::new(Mutex::new(BufWriter::new(File::create(output_file)?)));
-        let output_file_ = Arc::clone(&output_file);
+        let output_file_thread = Arc::clone(&output_file);
 
-        // TODO: as of now, I can't flush in case of crashes
         thread::spawn(move || {
             reverse_invoke!();
             loop {
                 thread::sleep(Duration::from_secs(2));
-                output_file_.lock().unwrap().flush().unwrap();
+                output_file_thread.lock().unwrap().flush().unwrap();
             }
         });
 
-        Ok(DiskLogger { output_file })
+        Ok(Logger {
+            output_file,
+            start_time: Instant::now(),
+        })
     }
 }
 
-impl log::Log for DiskLogger {
+impl log::Log for Logger {
     fn enabled(&self, _metadata: &log::Metadata) -> bool {
         true
     }
@@ -55,20 +57,7 @@ impl log::Log for DiskLogger {
     fn log(&self, record: &log::Record) {
         reverse_invoke!();
 
-        let time = {
-            let time_format =
-                format_description::parse("[year]-[month]-[day] [hour]:[minute]:[second]");
-            match time_format {
-                Ok(time_format) => {
-                    let time = OffsetDateTime::from(SystemTime::now()).format(&time_format);
-                    match time {
-                        Ok(time) => time,
-                        Err(err) => format!("unknown_time: {err:?}"),
-                    }
-                }
-                Err(err) => format!("unknown_time: {err:?}"),
-            }
-        };
+        let time = self.start_time.elapsed().as_secs_f64();
 
         let level = record.level();
         let level = match level {
@@ -78,25 +67,19 @@ impl log::Log for DiskLogger {
             log::Level::Debug => level.as_str().blue(),
             log::Level::Trace => level.as_str().cyan(),
         };
-        println!(
-            "{}{time} {} {}{} {}",
+        let format = format!(
+            "{}{time:.6} {} {}{} {}",
             "[".truecolor(76, 76, 76),
             level,
             record.target(),
             "]".truecolor(76, 76, 76),
             record.args()
         );
-        {
-            let mut output_file = self.output_file.lock().unwrap();
-            let format = format!(
-                "[{time} {} {}] {}\n",
-                record.level().as_str(),
-                record.target(),
-                record.args()
-            );
-            if let Err(err) = output_file.write_all(format.as_bytes()) {
-                println!("failed to write disk log: {err:?}");
-            }
+        println!("{format}");
+
+        let mut output_file = self.output_file.lock().unwrap();
+        if let Err(err) = writeln!(&mut output_file, "{format}") {
+            println!("failed to write disk log: {err:?}");
         }
     }
 
