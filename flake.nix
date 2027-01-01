@@ -5,68 +5,70 @@
       inputs.nixpkgs.follows = "nixpkgs";
     };
     nixpkgs.url = "github:NixOS/nixpkgs";
-    flake-parts.url = "github:hercules-ci/flake-parts";
   };
 
   outputs =
     {
-      flake-parts,
       nixpkgs,
       rust-overlay,
       ...
-    }@inputs:
-    flake-parts.lib.mkFlake { inherit inputs; } {
-      systems = [
-        "x86_64-linux"
-      ];
-      perSystem =
-        {
-          system,
-          pkgs,
-          ...
-        }:
-        let
-          # rust = pkgs.rust-bin.selectLatestNightlyWith (t: t.default);
-          rust = pkgs.rust-bin.stable.latest.default;
-
-          # the correct rust-doc command is made, no need to modify this
-          rust-doc = pkgs.writeShellApplication {
-            name = "rust-doc";
-            text = ''
-              xdg-open "${rust}/share/doc/rust/html/index.html"
-            '';
-          };
-        in
-        {
-          _module.args.pkgs = import nixpkgs {
-            inherit system;
-            overlays = [
-              (import rust-overlay)
-            ];
-          };
-
-          devShells.default = pkgs.mkShell {
-            packages = with pkgs; [
-              dotnet-sdk_10
-              (rust.override {
-                extensions = [
-                  "rust-analyzer"
-                  "rust-src"
+    }:
+    let
+      forAllSystems =
+        function:
+        nixpkgs.lib.genAttrs
+          [
+            "x86_64-linux"
+          ]
+          (
+            system:
+            function (
+              import nixpkgs {
+                inherit system;
+                overlays = [
+                  (import rust-overlay)
                 ];
-              })
-              rust-doc
-              roslyn-ls
-              just
-              openssl
-              pkg-config
-              unzip
-              curl
-              nushell
-              ffmpeg
-              xvfb-run
-              zip
-            ];
-          };
+              }
+            )
+          );
+
+      # rust = pkgs: pkgs.rust-bin.selectLatestNightlyWith (t: t.default);
+      rust = pkgs: pkgs.rust-bin.stable.latest.default;
+
+      # the correct rust-doc command is made, no need to modify this
+      rust-doc =
+        pkgs:
+        pkgs.writeShellApplication {
+          name = "rust-doc";
+          text = ''
+            xdg-open "${rust pkgs}/share/doc/rust/html/index.html"
+          '';
         };
+    in
+    {
+      devShells = forAllSystems (pkgs: {
+        default = pkgs.mkShell {
+          packages = with pkgs; [
+            dotnet-sdk_10
+            ((rust pkgs).override {
+              extensions = [
+                "rust-analyzer"
+                "rust-src"
+              ];
+            })
+            (rust-doc pkgs)
+            roslyn-ls
+            just
+            openssl
+            pkg-config
+            unzip
+            curl
+            nushell
+            ffmpeg
+            xvfb-run
+            zip
+          ];
+        };
+      });
     };
 }
