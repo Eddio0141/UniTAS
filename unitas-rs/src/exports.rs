@@ -1,10 +1,8 @@
-use crate::hook::hooks;
+use crate::state::unitas::callbacks;
 
 #[unsafe(no_mangle)]
-pub extern "C" fn last_update_set_callback(
-    callback: hooks::unity::player_loop::LastUpdateCallbackFn,
-) {
-    unsafe { hooks::unity::player_loop::LAST_UPDATE_CALLBACK = Some(callback) };
+pub extern "C" fn last_update_set_callback(callback: callbacks::LastUpdateCallbackFn) {
+    callbacks::LAST_UPDATE_CALLBACK.get_or_init(|| callback);
 }
 
 #[unsafe(no_mangle)]

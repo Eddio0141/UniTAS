@@ -7,15 +7,14 @@ use std::{
 
 use backtrace::Backtrace;
 use log::{LevelFilter, info};
-use logger::DiskLogger;
+use logger::Logger;
 
-mod error;
-mod hook;
+mod exports;
+mod hooks;
 pub mod info;
 mod logger;
 mod memory;
 mod state;
-mod unitas_exports;
 
 fn init() {
     init_logger();
@@ -26,22 +25,21 @@ fn init() {
         .set(thread::current().id())
         .unwrap();
 
-    hook::install();
+    hooks::install();
 
     info!("initialised unitas-rs");
 }
 
-static LOGGER: OnceLock<DiskLogger> = OnceLock::new();
+static LOGGER: OnceLock<Logger> = OnceLock::new();
 
 fn init_logger() {
-    // TODO: Debug for now
     let default_lvl = LevelFilter::Debug;
     let max_level = match env::var("UNITAS_LOG") {
         Ok(lvl) => lvl.parse::<LevelFilter>().unwrap_or(default_lvl),
         Err(_) => default_lvl,
     };
 
-    let logger = LOGGER.get_or_init(|| DiskLogger::new().expect("failed to initialize DiskLogger"));
+    let logger = LOGGER.get_or_init(|| Logger::new().expect("failed to initialize DiskLogger"));
     log::set_logger(logger).expect("failed to initialize logger");
     log::set_max_level(max_level);
 

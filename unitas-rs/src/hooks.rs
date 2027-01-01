@@ -1,12 +1,27 @@
 use std::{cell::Cell, marker::PhantomData};
 
-#[cfg(unix)]
-pub mod libc;
+use detour::Transaction;
+use log::info;
 
-#[cfg(windows)]
-pub mod win32;
+// #[cfg(unix)]
+// pub mod libc;
+
+// #[cfg(windows)]
+// pub mod win32;
 
 pub mod unity;
+
+pub fn install() {
+    let mut transaction = Transaction::new();
+
+    info!("installing hooks");
+
+    unity::player_loop::install(&mut transaction);
+
+    unsafe { transaction.commit(detour::Threads::All) }.expect("failed to install hooks");
+
+    info!("installed hooks");
+}
 
 thread_local! {
     /// Controls if the original function for detours should be used instead
@@ -58,6 +73,6 @@ impl Drop for ReverseInvoke {
 /// All it is doing is a [ReverseInvoke::new()] invoke assigned to a variable
 macro_rules! reverse_invoke {
     () => {
-        let _ri = $crate::hook::hooks::ReverseInvoke::new();
+        let _ri = $crate::hooks::ReverseInvoke::new();
     };
 }
