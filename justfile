@@ -2,17 +2,41 @@ alias b := build
 alias t := test
 alias c := clean
 
-unitas_rs_file := if os_family() == "windows" { "unitas_rs.dll" } else { "libunitas_rs.so" }
-
 default:
   just --list
 
 [group("build")]
 [arg("target", long="target")]
+[script]
 build target="release":
-    cd unitas-rs && cargo build {{ if target == "debug" { "" } else { "--release" } }}
+    cd unitas-rs
+    cargo build {{ if target == "debug" { "" } else { "--release" } }}
+    cd ..
+
     dotnet build UniTAS -c {{ if target == "release" { "Release" } else if target == "debug" { "Debug" } else { target } }}
-    if [ -z ${CARGO_BUILD_TARGET+x} ]; then source=""; else source="$CARGO_BUILD_TARGET/"; fi && cp unitas-rs/target/"$source"{{ if target == "debug" { "debug" } else { "release" } }}/{{ unitas_rs_file }} UniTAS/Patcher/bin/{{ if target == "release" { "Release" } else if target == "debug" { "Debug" } else { target } }}/BepInEx/patchers/UniTAS
+
+    if [ -z ${CARGO_BUILD_TARGET+x} ]; then
+        source=""
+    else
+        source="$CARGO_BUILD_TARGET/"
+    fi
+
+    unitas_rs_target=unitas-rs/target/"$source"{{ if target == "debug" { "debug" } else { "release" } }}
+    cd "$unitas_rs_target"
+    if [ -f "libunitas_rs.so" ]; then
+        unitas_rs_file="libunitas_rs.so"
+    elif [ -f "unitas_rs.dll" ]; then
+        unitas_rs_file="unitas_rs.dll"
+    else
+        echo "Unknown unitas-rs output file for this build target"
+        exit 1
+    fi
+    unitas_rs_file="${unitas_rs_target}/${unitas_rs_file}"
+    cd -
+
+    cp \
+        "$unitas_rs_file" \
+        UniTAS/Patcher/bin/{{ if target == "release" { "Release" } else if target == "debug" { "Debug" } else { target } }}/BepInEx/patchers/UniTAS
 
 [group("test")]
 [arg("target", long="target")]
